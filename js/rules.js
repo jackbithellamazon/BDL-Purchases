@@ -1,0 +1,174 @@
+/* BDL Purchases - the rules: matching orders, money, dates. No page code, so it can be tested on its own */
+/* BDL Purchases - the rules, with no screen and no network, so they can be tested on their own. */
+const PREFIX={'Amazon UK':'Amuk','Amazon Germany':'Amg','Amazon Spain':'Ams','Amazon France':'Amf','Amazon Italy':'Ami','Amazon Netherlands':'Amn','Bosch':'Bosch','Currys':'Currys','Joybuy':'Joyb','Philips':'Phil','Costco':'Cost','AO':'AO','Logitech':'Logg','Stanley':'Stan','Richer Sounds':'RiSo','Argos':'Arg','MyHenry':'Henry','Mifarma':'Mifa','Qogita':'Qog','Superdrug':'Supd','Smyths':'Smyths','Hoover':'Hoov','John Lewis':'JohnL','Iherb':'Iherb','Nespresso':'Nes','motorola':'Moto','Tesco':'Tesco','Huawei':'Huaw','EE':'EE'};
+const PROV={'Jack':'Jac','VA-A':'VAA','VA-S':'VAS','FFB':'FFB','Replen':'Repl','PS':'PS','THC':'THC','TFTJ':'TFTJ'};
+const MARKET={UK:'Amazon UK',DE:'Amazon Germany',IT:'Amazon Italy',FR:'Amazon France',ES:'Amazon Spain',NL:'Amazon Netherlands'};
+/* buy price for one: gift card % off, then always UP to the next penny. The spend itself never changes */
+const GIFT={'Currys':6,'Argos':6,'John Lewis':4},buyEach=(spend,qty,pct=0)=>Math.ceil(+(spend*(100-pct)/qty).toFixed(6)-1e-6)/100;
+/* which tab an order starts on: what you did last time with that shop, then how the 2026 sheet had it. You can always change it */
+const OA=/^(currys|argos|hoover|mifarma|shark|bosch|johnlewis|myhenry|iherb|ao|nespresso|henry|ninja|huawei|holland(and)?barrett|stanley|logitech|smyths|richersounds|philips|vax|tassimo|gillette|skinnyfoodco|oneplus|overclockers|jbl|motorola|boots|markselectrical|nintendo|tefal|sportsdirect|delonghi|appliancesdirect|samsung|sodastream|very|notino|joybuy|ee|costco|qogita)(uk|direct|business|couk|com)?$/,shopKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const startTab=(x,lines)=>{const k=shopKey(x.shop),was=k&&lines.filter(l=>!l.removed&&shopKey(l.bought_from)===k).sort((a,b)=>b.id-a.id)[0];return was?was.tab:OA.test(k)||!/^(Sales@|BDL Account)$/.test(x.inbox)?'oa':'plub'};
+const r2=n=>Math.round((+n+Number.EPSILON)*100)/100;
+const num=v=>{const n=parseFloat(String(v??'').replace(/[£€,\s]/g,''));return isFinite(n)?n:0};
+const money=v=>{const s=String(v??'').trim();return /^£?\s*(\d{1,3}(,\d{3})+|\d+)?(\.\d{1,4})?$/.test(s)&&/\d/.test(s)?num(s):NaN};
+/* 02/01/2027 10:15 or 2027-01-02 -> 2027-01-02, else '' */
+function isoDay(s){s=String(s||'');let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);let y,mo,d;if(m)[,d,mo,y]=m;else if((m=s.match(/^(\d{4})-(\d\d)-(\d\d)/)))[,y,mo,d]=m;else return '';
+  const t=new Date(Date.UTC(+y,mo-1,+d));return +y>=2020&&+y<2100&&t.getUTCFullYear()===+y&&t.getUTCMonth()===mo-1&&t.getUTCDate()===+d?t.toISOString().slice(0,10):''}
+const qOf=iso=>iso.slice(0,4)+'-Q'+Math.ceil(+iso.slice(5,7)/3);
+/* Amuk_239.99_01106_350_TFTJ_01 = shop, price, day+month+last digit of the year, min, provider, units */
+function skuFor(l,used=new Set()){const pre=PREFIX[String(l.bought_from||'').trim()]||String(l.bought_from||'').replace(/[^A-Za-z0-9]/g,'').slice(0,5),pv=PROV[l.provider]||'';
+  if(!pre||!pv||!l.ordered_on||!(l.qty>0))return '';const[y,m,d]=l.ordered_on.split('-');
+  for(let i=0;i<500;i++){const s=`${pre}_${r2(l.buy_price)}_${d}${m}${y.slice(-1)}_${r2(l.min_price)}_${pv}${i||''}_${String(l.qty).padStart(2,'0')}`;if(!used.has(s.toLowerCase()))return s}return ''}
+/* what a line counts as spend, after cancels and refunds. Never below zero, never taken off twice. */
+const counts=l=>l.removed?0:r2(Math.max(0,Math.min(+l.spend*(1-l.cancelled_qty/l.qty),+l.spend-l.refunded)));
+const listPrice=min=>+min>0?r2(min*1.3):null;
+const words=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+/* the same name, or one the shop cut short with dots. "Options Belgian" and "Options Mint" are two products, however alike they start */
+const cutOff=s=>/(\.\.\.|…)\s*$/.test(String(s||''));
+const alike=(a,b)=>{const x=words(a),y=words(b);if(!x||!y)return false;if(x===y)return true;const[s,l,raw]=x.length<y.length?[x,y,a]:[y,x,b];return cutOff(raw)&&s.length>=6&&l.startsWith(s)};
+const same=(a,b)=>a.asin&&b.asin?a.asin.toUpperCase()===b.asin.toUpperCase():alike(a.item??a.name,b.item??b.name);
+/* bot cards -> one entry per product per order, sorted into what a person has to do */
+const daysTo=(a,b)=>a&&b?Math.round((Date.parse(b)-Date.parse(a))/864e5):0;
+const LATE={normal:12,sns:38}; /* days. Real orders, Oct to Dec 2026: 95% of normal ones went within 11 days, S&S within 35 */
+/* the £ really paid for an order in euros, typed by hand and kept by order number. "20 + 31.84" is fine when the card was charged twice */
+const payKey=o=>String(o||'').toUpperCase().replace(/[\s#]/g,'');
+const paidVal=v=>{const s=String(v??'').trim();if(!s)return null;const n=s.split('+').map(money);return n.some(isNaN)?NaN:r2(n.reduce((a,b)=>a+b,0))};
+/* what one product of an order came to in the shop's own money */
+const worth=g=>{const m=new Map();let d=0;for(const c of g.cards){const v=num(c.qty)*num(c.price);if(c.kind==='Dispatched')d+=v;else m.set(c.email_id||c.key,(m.get(c.email_id||c.key)||0)+v)}return Math.max(0,...m.values())||d};
+/* one £ figure shared over the products by their euro prices, to the penny, so the shares always add up to it. null = the emails do not say enough */
+function shares(paid,gs){if(gs.length===1)return[paid];const w=gs.map(worth),t=w.reduce((a,b)=>a+b,0);if(w.some(x=>!(x>0)))return gs.map(()=>null);const p=Math.round(paid*100);let run=0,done=0;return w.map(x=>{run+=x;const upto=Math.round(p*run/t),v=upto-done;done=upto;return v/100})}
+/* a £ typed in before its order email has come */
+const paidWaiting=(paid,cards,lines)=>paid.filter(p=>p.paid!=null&&!cards.some(c=>payKey(c.order_no)===p.order_no)&&!lines.some(l=>!l.removed&&payKey(l.order_no)===p.order_no));
+/* Amazon sometimes packs two orders in one box, and the email only shows one of the two numbers. The other order: same account, same product, bought on or before that day and never sent by itself */
+function boxMate(o,a,inbox,day,extra,by,live){const found=[];
+  for(const[k,cs]of by){if(k===o||k[0]==='?')continue;const P=cs.filter(c=>c.inbox===inbox&&same(c,a)),ord=P.filter(c=>c.kind==='Order'||c.kind==='S&S');if(!ord.length||P.some(c=>c.kind==='Dispatched')||cs.some(c=>c.kind==='Cancelled'&&(!c.item||same(c,a))))continue;
+    const d=isoDay(ord[0].email_date),ago=daysTo(d,day);if(!d||ago<0||ago>45)continue;const m=ord.reduce((m,c)=>m.set(c.email_id||c.key,(m.get(c.email_id||c.key)||0)+num(c.qty)),new Map());found.push({o:k,ago,exact:Math.max(...m.values())===extra})}
+  for(const l of live)if(l.order_no&&l.order_no!==o&&l.account===inbox&&l.stage==='Ordered'&&!(l.cancelled_qty>=l.qty)&&same(l,a)&&!by.has(l.order_no)){const ago=daysTo(l.ordered_on,day);if(ago>=0&&ago<=45)found.push({o:l.order_no,ago,exact:l.qty/(l.pack||1)===extra})}
+  return found.sort((p,q)=>q.exact-p.exact||p.ago-q.ago)[0]||null}
+function queue(cards,lines,today='',paid=[]){const boxes=[];const PAID=new Map(paid.filter(p=>p.paid!=null).map(p=>[p.order_no,+p.paid]));const live=lines.filter(l=>!l.removed),by=new Map(),out={ready:[],waiting:[],failing:[],back:[],gone:[],odd:[],more:[]};
+  for(const c of cards){const o=c.order_no||'?'+c.key;(by.get(o)||by.set(o,[]).get(o)).push(c)}
+  for(const[o,cs]of by){const prod=cs.filter(c=>c.kind==='Order'||c.kind==='Dispatched'||c.kind==='S&S'),neg=cs.filter(c=>(c.kind==='Cancelled'||c.kind==='Refund')&&c.status!=='ignored'),pay=cs.filter(c=>c.kind==='Payment problem'&&c.status!=='ignored'),on=live.filter(l=>l.order_no&&l.order_no===o||cs.some(c=>c.line_id&&c.line_id===l.id));
+    const open=neg.filter(c=>!c.status);
+    if(on.length&&open.length)out.back.push({order_no:o,lines:on,cards:open,inbox:open[0].inbox});
+    const groups=[],asins=new Set(prod.filter(c=>c.asin).map(c=>c.asin.toUpperCase()));
+    const apart=(g,c)=>g.cards.some(y=>y!==c&&y.email_id&&y.email_id===c.email_id&&y.kind===c.kind&&words(y.item)!==words(c.item)&&!(y.asin&&c.asin&&y.asin.toUpperCase()===c.asin.toUpperCase())); /* two names in one email are two products */
+    for(const c of[...prod].sort((a,b)=>(b.asin?1:0)-(a.asin?1:0))){const fit=groups.filter(x=>x.cards.some(y=>same(y,c))&&!apart(x,c));let g=asins.size===1&&groups[0]&&!prod.some(x=>!x.asin&&!prod.some(y=>y.asin&&alike(x.item,y.item)))&&!apart(groups[0],c)?groups[0]:fit[0];
+      if(!g)groups.push(g={cards:[]});if(!c.asin&&fit.length>1)fit.forEach(x=>x.mixed=1);g.cards.push(c)}
+    for(const g of groups)g.cards.sort((a,b)=>prod.indexOf(a)-prod.indexOf(b));groups.sort((a,b)=>prod.indexOf(a.cards[0])-prod.indexOf(b.cards[0]));
+    let shown=0;const pd=PAID.get(payKey(o)),sh=pd===undefined?null:shares(pd,groups);
+    /* already on the sheet, and a later email says there are more units than the line has: another parcel. A person is asked, nothing is added by itself */
+    for(const g of groups){const G=g.cards,op=G.filter(c=>!c.status);if(!op.length||G.some(c=>c.status==='ignored'))continue;const a=G.find(c=>c.asin)||G[0],mine=on.filter(l=>G.some(c=>c.status==='added'&&c.line_id===l.id)||same(l,{asin:a.asin,item:a.item}));if(!mine.length)continue;
+      const per=G.filter(c=>c.kind!=='Dispatched').reduce((m,c)=>m.set(c.email_id||c.key,(m.get(c.email_id||c.key)||0)+num(c.qty)),new Map()),off=cs.filter(c=>c.kind==='Cancelled'&&(groups.length===1||!c.item||same(c,a))).reduce((n,c)=>n+num(c.qty),0),want=Math.max(0,Math.max(0,...per.values())-(on.some(x=>x.cancelled_qty)?0:off))||G.filter(c=>c.kind==='Dispatched').reduce((n,c)=>n+num(c.qty),0),l=mine.find(x=>!x.in_amz)||mine[0],pack=l.pack||1,extra=want-mine.reduce((n,x)=>n+x.qty,0)/pack;if(!(extra>0))continue;
+      const src=op.find(c=>num(c.price)),gb=src&&(src.currency||'GBP')==='GBP';out.more.push({order_no:o.startsWith('?')?'':o,item:l.name,name:l.name,asin:l.asin,inbox:G[0].inbox||'',line:l,lines:mine,want:Math.round(want*pack),units:Math.max(1,Math.round(extra*pack)),spend:gb?r2(num(src.price)*extra):/^Amazon (?!UK)/.test(l.bought_from||'')?null:r2(l.spend/l.qty*extra*pack),keys:op.map(c=>c.key),only:op.some(c=>c.only_owner),checks:[]})}
+    for(const g of groups){const G=g.cards;if(!G.some(c=>!c.status)||G.some(c=>c.status==='ignored'||c.status==='added'&&live.some(l=>l.id===c.line_id)))continue; /* already dealt with: a later email never brings it back */
+      const a=G.find(c=>c.asin)||G[0],ord=G.filter(c=>c.kind!=='Dispatched'),dis=G.filter(c=>c.kind==='Dispatched');
+      if(on.some(l=>same(l,{asin:a.asin,item:a.item})))continue;
+      const f=G[0],uk=!f.shop||/^(UK|Amazon UK|\?|COM)$/i.test(f.shop),perMail=ord.reduce((m,c)=>m.set(c.email_id||c.key,(m.get(c.email_id||c.key)||0)+num(c.qty)),new Map()),asked=Math.max(0,...perMail.values()),sent=dis.reduce((n,c)=>n+num(c.qty),0);
+      /* no order email (S&S, or ordered before the bots): a "payment declined" email has the whole order's total, and total / price each gives how many */
+      const alone=groups.length===1,due=alone&&!ord.length?Math.max(0,...pay.map(c=>num(c.order_total))):0,one1=num((dis.find(c=>num(c.price))||{}).price),guess=due&&one1&&Math.abs(due/one1-Math.round(due/one1))<.02?Math.round(due/one1):0,qty=asked||Math.max(sent,guess)||0,done=cs.filter(c=>(c.kind==='Cancelled'||c.kind==='Refund')&&c.status==='ignored'&&(groups.length===1||!c.item||same(c,a)));
+      const cx=neg.filter(c=>groups.length===1||same(c,a)),cq=cx.reduce((n,c)=>n+(num(c.qty)||0),0),part=cx.length&&qty&&cq&&cq<qty;
+      const src=dis.find(c=>num(c.price))||ord.find(c=>num(c.price))||f,each=num(src.price),cur=src.currency||(uk?'GBP':'EUR'),parcels0=dis.length&&dis.every(c=>num(c.order_total))?r2(dis.reduce((n,c)=>n+num(c.order_total),0)):0,/* each email showing the whole order's total instead of its own parcel: more than the units could cost, so count it once */parcels=parcels0&&one1&&parcels0>one1*sent*1.03+5?Math.max(...dis.map(c=>num(c.order_total))):parcels0,ts=String(sent===qty&&parcels?parcels:ord.length?ord[0].order_total||'':due&&guess===qty?due:dis.length===1?dis[0].order_total||'':parcels||''),tot=num(ts);
+      const od=ord.map(c=>isoDay(c.email_date)).filter(Boolean).sort()[0],any=G.map(c=>isoDay(c.email_date)).filter(Boolean).sort()[0]||'';
+      const eur=cur!=='GBP',mine=eur&&sh?sh[groups.indexOf(g)]:undefined,one=groups.length===1&&!/2\+ ORDERS/.test(G.map(c=>c.notes).join()),free=one&&/\d/.test(ts)&&tot===0;
+      const it={order_no:o.startsWith('?')?'':o,inbox:f.inbox||'',shop:MARKET[(f.shop||'UK').toUpperCase()]||f.shop,asin:a.asin||'',item:a.item||'',qty,sent,asked,each,currency:cur,spend:free?r2(qty*.01):eur?mine??null:r2(one&&tot?tot:each*qty)||null,ordered_on:od||any,sureDate:!!od,
+        sns:G.some(c=>c.kind==='S&S'||/\bS&S\b/.test(c.notes||'')),keys:G.filter(c=>!c.status).map(c=>c.key),only:G.some(c=>c.only_owner&&!c.status),dispatched:dis.length>0,cancelled:cq,pics:[...new Set(G.flatMap(c=>String(c.notes||'').match(/https:\/\/[a-z0-9-]+\.file\.temu\.com\/[^\s"'<>]+/gi)||[]))].slice(0,6),payment:pay.some(c=>!c.status)&&!dis.length,
+        eur,paid:eur&&pd!==undefined?pd:null,many:groups.length,checks:[]};
+      if(/^(\?|COM)$/i.test(f.shop||''))it.checks.push('Not sure which Amazon site');if(!it.asin&&!it.pics.length)it.checks.push('No ASIN in the email');if(!qty&&!it.pics.length)it.checks.push('No quantity in the email');if(!od)it.checks.push('No order email, so the date is the dispatch date'+(guess===qty&&guess>sent?' and the quantity comes from the total':G.some(c=>/^DELIVERED/.test(c.notes||''))?', and the quantity is only what has come so far':sent&&!guess?', and the quantity is only what has been sent so far':''));
+      const over=!dis.length?0:asked?sent-asked:prod.some(c=>c.kind==='Order')?sent:0;
+      if(over>0){const mate=boxMate(o,{asin:a.asin,item:a.item},f.inbox,isoDay(dis[dis.length-1].email_date),over,by,live),n=over+(over===1?' is':' are');
+        if(mate){it.box=mate.o;boxes.push([mate.o,a,o]);it.checks.push(asked?'Two orders in one box? '+sent+' were sent but you ordered '+asked+' on this number. The other '+n+' probably order '+mate.o+', so check it on Amazon':'Two orders in one box? This product was not on this order. It is probably order '+mate.o+', so check it on Amazon')}
+        else if(asked)it.checks.push(sent+' were sent but you ordered '+asked+' on this number, so check it on Amazon')}
+      if(sent&&sent<qty&&dis.length)it.checks.push(sent+' of '+qty+' dispatched so far');if(part)it.checks.push(cq+' cancelled');if(it.pics.length)it.checks.push('Temu shows what you bought as a picture, so type it in');else if(/CHECK/.test(G.map(c=>c.notes).join()))it.checks.push('The bot was not sure about this one');
+      if(g.mixed)it.checks.push('Two products here have nearly the same name, so check which one and how many');for(const k of new Set(done.map(c=>c.kind)))it.checks.push(k==='Refund'?'This order had a refund email':'This order had a cancelled email');
+      if(/already on the 2026 sheet/.test(G.map(c=>c.notes).join()))it.checks.push('Part of this order is already on the 2026 sheet, so check this one is not');
+      if(free)it.checks.push('Free order, so 1p each like your sheet');else if(eur&&pd===undefined)it.checks.push('In euros, so type the £ you paid'+(groups.length>1?' for the whole order':''));
+      else if(eur&&mine==null)it.checks.push('You paid £'+pd.toFixed(2)+' for the whole order. The emails do not say how to share it, so type this one yourself');
+      else if(eur&&groups.length>1)it.checks.push('Its share of the £'+pd.toFixed(2)+' you paid, split by the prices in the email');
+      if(eur&&cur==='EUR'&&pd!==undefined&&!free){const t=one&&tot?tot:groups.reduce((n,x)=>n+worth(x),0),k=t?pd/t:0;if(t&&(k<.7||k>1.1))it.checks.push('£'+pd.toFixed(2)+' looks wrong for €'+t.toFixed(2)+', so check it')}
+      const need=uk||it.sns,arr=G.map(c=>String(c.notes||'').match(/arrives (\d{1,2}) (\w{3})/i)).find(Boolean);it.sub=it.sns||!!arr;it.days=daysTo(it.ordered_on,today);it.late=need&&!dis.length&&it.days>(it.sub?LATE.sns:LATE.normal);shown++;
+      if(it.late)it.checks.push('Ordered '+it.days+' days ago and no dispatch email. '+(it.sub?'Late even for S&S, so check it on Amazon':'Fine if it is S&S, otherwise check it on Amazon'));
+      if(cx.length&&!part)out.gone.push(it);else if(it.payment)out.failing.push(it);else if(need&&!dis.length)out.waiting.push(it);else out.ready.push(it)}
+    if(!shown&&!on.length&&!prod.length)for(const c of cs)if(!c.status&&c.kind!=='Cancelled'&&c.kind!=='Refund'&&!(c.kind==='Payment problem'&&neg.length))(c.kind==='Payment problem'?out.failing:out.odd).push({order_no:o.startsWith('?')?'':o,inbox:c.inbox,shop:MARKET[(c.shop||'UK').toUpperCase()]||c.shop,asin:c.asin||'',item:c.item||c.kind,qty:num(c.qty),keys:[c.key],kind:c.kind,checks:[],notes:c.notes||'',ordered_on:isoDay(c.email_date)})}
+  for(const[b,a,o]of boxes)for(const x of[...out.waiting,...out.ready,...out.failing])if(x.order_no===b&&same(x,a)){x.box=o;x.checks.unshift('Probably came in the same box as order '+o+', so check it on Amazon')}
+  for(const x of out.failing){const n=daysTo(x.ordered_on,today);x.old=!x.order_no||n>7;if(x.order_no&&n>7)x.checks.push('Ordered '+n+' days ago and nothing since, so check it on Amazon')}
+  const nw=(a,b)=>b.ordered_on.localeCompare(a.ordered_on);out.ready.sort(nw);out.waiting.sort((a,b)=>b.late-a.late||nw(a,b));out.failing.sort(nw);return out}
+/* the last line like this one: same ASIN, or the same product name from the same shop. Its case size and your name for it are used again */
+function lastLike(x,cards,lines){const live=lines.filter(l=>!l.removed),top=a=>a.sort((p,q)=>q.id-p.id)[0]||null;if(x.asin)return top(live.filter(l=>l.asin===x.asin));if(!x.item)return null;
+  const mk=s=>MARKET[String(s||'UK').toUpperCase()]||s,ids=new Set(cards.filter(c=>c.status==='added'&&c.line_id&&mk(c.shop)===x.shop&&words(c.item)===words(x.item)).map(c=>c.line_id));return top(live.filter(l=>ids.has(l.id)))}
+/* order numbers. Copying from a page can bring hidden marks, spaces or long dashes with it, and then nothing matches */
+const AMZNO=/^#?(\d{3}|[A-Z]\d{2})-\d{7}-\d{7}$/i,isAmz=s=>/^amazon/i.test(String(s||'').trim());
+function cleanNo(v,shop){let s=String(v??'').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim();const t=s.replace(/ /g,'').replace(/-+/g,'-');if(AMZNO.test(t))return t;
+  if(isAmz(shop)&&/^\d{17}$/.test(t))return t.slice(0,3)+'-'+t.slice(3,10)+'-'+t.slice(10);return s}
+const oddNo=(no,shop)=>{const s=cleanNo(no,shop);return!!s&&!AMZNO.test(s)&&(isAmz(shop)||/^#?\d{3}-\d{5,9}-\d{5,9}$/.test(s))};
+/* the same Amazon order cannot belong to two accounts. Shop numbers are left out, because a guest order is allowed to come to any inbox */
+const byNo=new WeakMap(),noMap=lines=>{let m=byNo.get(lines);if(!m){m=new Map();for(const x of lines)if(!x.removed&&x.account&&AMZNO.test(x.order_no||'')){const k=payKey(x.order_no);(m.get(k)||m.set(k,[]).get(k)).push(x)}byNo.set(lines,m)}return m};
+const otherAcc=(l,lines)=>AMZNO.test(l.order_no||'')&&l.account?(noMap(lines).get(payKey(l.order_no))||[]).find(x=>x.id!==l.id&&x.account!==l.account)||null:null;
+/* things wrong with a line, in plain words */
+function faults(l,lines){const f=[];if(l.removed)return f;if(l.cancelled_qty>=l.qty)return f;
+  if(!l.sku&&l.tab!=='plub')f.push('No SKU');if(l.tab==='oa'&&!l.asin)f.push('No ASIN');if(!l.order_no)f.push('No order number');if(!l.account)f.push('No account');if(l.tab==='oa'&&!l.provider)f.push('No provider');
+  if(Math.abs(l.buy_price*l.qty-l.spend)>Math.max(1,l.spend*.08))f.push('Units and price do not add up to the spend');
+  if(l.order_no&&l.asin&&lines.some(x=>x.id!==l.id&&!x.removed&&x.order_no===l.order_no&&x.asin===l.asin&&x.provider===l.provider))f.push('Same order is on twice');
+  if(oddNo(l.order_no,l.bought_from))f.push('Order number looks wrong');const oa=otherAcc(l,lines);if(oa)f.push('Same order number is on '+oa.account+' too');return f}
+/* ---- invoices ---- */
+const HOWS={ask:'Ask the shop',download:'Download it',emailed:'Comes by email',paper:'Paper receipt',unsure:'Not sure yet'},CHASE=10;
+const shopOf=(name,S)=>{const k=shopKey(name);return S.find(s=>s.key===k)||S.find(s=>(s.also||[]).includes(k))||null};
+/* BDL and Sales@ send their own. Anything else (Guest, in person) goes from BDL */
+const askFrom=l=>/^sales/i.test(l.account)?'Sales@':'BDL Account';
+/* one entry per order with no invoice, and where it is up to: early, due, ready, sending, stuck, failed, asked, chase */
+function missing(lines,S,asks,today,now=Date.now()){const by=new Map();
+  for(const l of lines){if(l.removed||l.invoice_url||l.invoice_na||l.cancelled_qty>=l.qty)continue;const sup=shopOf(l.bought_from,S),k=(sup?sup.key:shopKey(l.bought_from))+'|'+(l.order_no?l.order_no+'|'+l.account:'#'+l.id);
+    const o=by.get(k)||by.set(k,{k,shop:sup?sup.name:l.bought_from||'No shop',key:sup?sup.key:shopKey(l.bought_from),sup,order_no:l.order_no,account:l.account,from:askFrom(l),lines:[],spend:0,ordered_on:l.ordered_on}).get(k);
+    o.lines.push(l);o.spend=r2(o.spend+counts(l));if(l.ordered_on<o.ordered_on)o.ordered_on=l.ordered_on}
+  for(const o of by.values()){o.days=daysTo(o.ordered_on,today);o.how=o.sup?o.sup.how:'unsure';o.who=o.sup?o.sup.who:'Sarah';
+    const a=asks.filter(x=>x.state!=='stopped'&&o.lines.some(l=>x.line_ids.map(Number).includes(+l.id))).sort((x,y)=>y.id-x.id)[0]||null;o.ask=a;
+    const mins=t=>t?(now-Date.parse(t))/6e4:0;
+    o.state=!a?(o.days>=(o.sup?o.sup.wait_days:7)?'due':'early'):a.state==='sent'?(mins(a.sent_at)>=CHASE*1440?'chase':'asked'):a.state==='sending'?(mins(a.claimed_at)>15?'stuck':'sending'):a.state}
+  return[...by.values()].sort((x,y)=>x.ordered_on.localeCompare(y.ordered_on)||x.k.localeCompare(y.k))}
+const TODO=['due','chase','failed','stuck'],WAITING=['ready','sending','asked'];
+/* the words of a request. {shop} {orders} {dates} are filled in */
+function askWords(words,list){const nos=[...new Set(list.map(o=>o.order_no).filter(Boolean))],day=d=>d.split('-').reverse().join('/');
+  const orders=list.map(o=>'- '+(o.order_no||'no order number')+', ordered '+day(o.ordered_on)).join('\n');
+  return{subject:'VAT invoice request, order '+(nos.slice(0,3).join(', ')||day(list[0].ordered_on))+(nos.length>3?' and '+(nos.length-3)+' more':''),body:String(words||'').replace(/\{shop\}/g,list[0].shop).replace(/\{orders\}/g,orders)}}
+/* ---- order emails ---- */
+/* rows of one order -> a short story. The same thing again with nothing new in between is one line with a count */
+const TONE={Refund:'g',Delivered:'g',Cancelled:'y','Payment problem':'r','Delivery problem':'r','Not sure':'y'};
+function storyOf(rows){const by=new Map();for(const r of rows){const k=r.email+'';(by.get(k)||by.set(k,[]).get(k)).push(r)}
+  const out=[];for(const g of [...by.values()].sort((a,b)=>String(a[0].at).localeCompare(String(b[0].at)))){const r=g[0],q=g.reduce((n,x)=>n+(+x.qty||0),0),amt=[...new Set(g.filter(x=>x.amount!=null).map(x=>x.money+Number(x.amount).toFixed(2)))],
+    say=[q&&!/Payment|Message/.test(r.what)?q+(q===1?' unit':' units'):'',amt.length===1?amt[0]:'',r.new_date?'now due '+r.new_date.slice(8)+'/'+r.new_date.slice(5,7):'',[...new Set(g.map(x=>x.note).filter(Boolean))].join('. ')].filter(Boolean).join(', '),p=out[out.length-1];
+    if(p&&p.what===r.what&&(p.say===say||r.what==='Payment problem')){p.times++;p.last=r.at;if(r.what==='Payment problem')p.say=say||p.say;continue}
+    out.push({what:r.what,at:r.at,last:r.at,times:1,say,tone:TONE[r.what]||(/ID before/.test(say)?'r':'')})}return out}
+/* ---- Jack's action list ---- */
+/* story rows that may need him -> one row per order and thing to do, newest first. It drops off by itself when the same order is sorted out later, or when he presses Done */
+const DO={id:{t:'Amazon wants your ID',days:90},gone:{t:'Delivery problem',days:30},pick:{t:'Ready to collect',days:30},ask:{t:'They want something from you',days:30},read:{t:'Message',days:14},odd:{t:'The bot was not sure about this one',days:14}};
+const doKind=r=>/wants ID before/.test(r.note||'')?'id':/Wants something from you/.test(r.note||'')?'ask':{'Delivery problem':'gone','Ready to collect':'pick',Message:'read','Not sure':'odd'}[r.what]||'';
+function actions(rows,done,now){const by=new Map();for(const r of rows){const k=doKind(r),age=(now-Date.parse(r.at))/864e5;if(!k||done.has(r.id)||!(age<=DO[k].days))continue;
+    const fixed=k==='id'?/^(Refund|Replacement|Cancelled)$/:k==='gone'||k==='pick'?/^(Delivered|Refund|Replacement|Cancelled)$/:null;if(fixed&&(r.after||[]).some(a=>fixed.test(a.what)&&(!a.asin||!r.asin||a.asin===r.asin)))continue;
+    const g=k+'|'+(r.order_no||'#'+r.id),x=by.get(g);if(!x)by.set(g,{k,ids:[r.id],title:DO[k].t,at:r.at,order_no:r.order_no||'',item:r.item||'',shop:r.shop||'',inbox:r.account||r.inbox||'',subject:r.subject||'',age:Math.max(0,Math.floor(age)),main:!/^(read|odd)$/.test(k)});
+    else{if(!x.ids.includes(r.id))x.ids.push(r.id);if(!x.item)x.item=r.item||'';if(r.at>x.at)Object.assign(x,{at:r.at,age:Math.max(0,Math.floor(age)),subject:r.subject||x.subject})}}
+  const o=['id','gone','pick','ask','read','odd'];return[...by.values()].sort((a,b)=>o.indexOf(a.k)-o.indexOf(b.k)||b.at.localeCompare(a.at))}
+/* the link says what is wrong in one line. A stopped order bot comes first in it, and is shown on its own */
+const linkSays=(p,off=[])=>{const m=String(p||'').match(/^ORDER BOT STOPPED: ([A-Za-z0-9@ ,]+?)(?:\. (.*))?$/s);return m?{bots:m[1].split(', ').filter(b=>(INBOXES.includes(b)||/^(Biz|EU) \d\d$/.test(b))&&!off.includes(b)),rest:m[2]||''}:{bots:[],rest:String(p||'')}};
+/* an email script runs every 5 minutes, so three hours of nothing means it has stopped */
+/* expenses, only ever for the owner. One order is one expense, however many emails it had */
+function expenses(cards){const by=new Map();for(const c of cards)if(c.sorted_as==='expense'){const k=c.order_no||c.key,o=by.get(k)||by.set(k,{k,keys:[],order_no:c.order_no||'',shop:c.shop||'',inbox:c.inbox||'',item:'',group:'',day:'',total:0,cur:'GBP',parts:new Map()}).get(k);
+    o.keys.push(c.key);if(!o.item||c.kind==='Order')o.item=c.item||o.item;o.group=c.exp_group||o.group;const d=isoDay(c.email_date);if(d&&(!o.day||d<o.day))o.day=d;if(c.currency)o.cur=c.currency;o.total=Math.max(o.total,num(c.order_total));if(num(c.price)&&num(c.qty))o.parts.set(c.asin||words(c.item),Math.max(o.parts.get(c.asin||words(c.item))||0,num(c.price)*num(c.qty)))}
+  for(const o of by.values()){const mixed=o.order_no&&cards.some(c=>c.order_no===o.order_no&&c.sorted_as!=='expense'&&/^(Order|Dispatched|S&S)$/.test(c.kind)),parts=r2([...o.parts.values()].reduce((a,b)=>a+b,0));o.amount=mixed?parts:o.total||parts;delete o.parts}
+  return[...by.values()].sort((a,b)=>b.day.localeCompare(a.day))}
+/* an inbox needs looking at when its script has stopped, or when it says something is wrong */
+const sickBots=(bots,now)=>bots.filter(b=>!b.last_run||now-Date.parse(b.last_run)>3*36e5||b.problem);
+const INBOXES=['Biz 01','Biz 02','Biz 04','EU 01','EU 02','EU 03','BDL Account','Sales@'];
+/* once the first inbox is connected, any that never has been is pointed out. all = the inboxes on the list in Settings */
+const neverBots=(bots,all=INBOXES)=>bots.length?all.filter(n=>!bots.some(b=>b.inbox===n)):[];
+/* approved more than an hour ago and still not written to the 2027 sheet */
+const stuckLines=(lines,now)=>lines.filter(l=>l.sheet_rev<l.rev&&l.ordered_on>='2027-01-01'&&l.ordered_on<'2028-01-01'&&now-Date.parse(l.updated_at)>36e5);
+/* pasted on the 2026 sheet, changed since */
+const fix26s=lines=>lines.filter(l=>l.pasted&&l.fix26);
+const quietBots=(bots,now)=>bots.filter(b=>!b.last_run||now-Date.parse(b.last_run)>3*36e5);
+/* the list for PrepHub: every cancelled, refunded, returned and delivered email. skip = personal orders, open = shop orders anyone may see. Says how far back each inbox was read, so a gap is never taken for "nothing happened" */
+function mailList(rows,skip,open,bots){
+  const q=v=>{v=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(v))v="'"+v;return /[",]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},uk=t=>new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/London'}).slice(0,16),out=[['Inbox','Email date','What','Order number','ASIN','Product','Units','Amount','Money','Shop','Note']];let left=0,n=0;
+  for(const r of rows){if(!/^(Cancelled|Refund|Return|Delivery problem|Replacement|Delivered)$/.test(r.what))continue;const amz=/^amazon/i.test(r.shop||'');if(skip.has(r.order_no)||!amz&&!open.has(r.order_no)){left++;continue}
+    out.push([r.account||r.inbox,uk(r.at),r.what,r.order_no,r.asin,r.item,r.qty??'',r.amount??'',r.money,r.shop,r.note]);n++}
+  for(const b of bots)out.push([b.inbox,'','HOW FAR BACK','','','','','','','',(b.back_to?'emails read back to '+b.back_to:'not started')+(b.finished?', finished':', NOT FINISHED')+(b.problem?'. '+b.problem:'')]);
+  return {csv:'\ufeff'+out.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n',n,left,part:!bots.length||bots.some(b=>!b.finished)};
+}
