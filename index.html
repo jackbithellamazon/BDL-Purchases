@@ -2,27 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: https://m.media-amazon.com https://pfs-eu.file.temu.com; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>BDL Purchases</title>
-<style>html{background:#0b0d1a;color:#e8eaf6;font-family:system-ui,sans-serif}.boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:6px;opacity:0;animation:boot 0s 5s forwards}.boot p{margin:0;max-width:46ch}@keyframes boot{to{opacity:1}}</style>
-<link rel="stylesheet" href="css/theme.css?v=ca403f28" integrity="sha256-ykA/KNAaEMmAnEcnHfToirsJ+0Q4hLPW7ZUsE+7jOgU=">
-<link rel="stylesheet" href="css/app.css?v=0237a778" integrity="sha256-AjeneC+9iMxneyQ7PX/0urUNVKCd96BNeD85W/Lg7/U=">
+<style>html{background:#060c16;color:#edf3fb;font-family:system-ui,sans-serif}.boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:6px;opacity:0;animation:boot 0s 5s forwards}.boot p{margin:0;max-width:46ch}@keyframes boot{to{opacity:1}}</style>
+<link rel="stylesheet" href="css/theme.css?v=59700399" integrity="sha256-WXADmTJmbzjryui6TXzs71B9mg15VY/xh7zI9p3lYqM=">
+<link rel="stylesheet" href="css/app.css?v=0f5bfe3e" integrity="sha256-D1v+PghTuhxCkbHchjYD0qF7r377ZLALEj+uyJqdRmQ=">
 </head>
 <body>
 <div class="boot" id="boot"><p><b>BDL Purchases has not finished loading.</b></p><p>If it was just updated, wait 10 minutes and refresh. If you still see this, put all the files from the folder on GitHub again.</p></div>
 <div id="gate" class="gate"></div>
 <div class="app" id="app" hidden><nav class="side" id="nav" aria-label="Pages"></nav><main>
-<div class="top"><label class="tq"><span id="tqi"></span><input id="tq" placeholder="Search products, ASINs, SKUs or orders" aria-label="Search the sheet"></label><div class="tr"><button class="btn go" id="addb">Add by hand</button><span class="live"><i id="dot"></i><span><b id="who"></b><span id="sync">Loading</span></span></span></div></div>
+<div class="top"><h1 id="pt"></h1><span id="ps"></span><div class="tr"><label class="tq"><span id="tqi"></span><input id="tq" placeholder="Search products, ASINs, SKUs or orders" aria-label="Search the sheet"></label><span class="live"><i id="dot"></i><span><b id="who"></b><span id="sync">Loading</span></span></span><button class="btn go" id="addb">Add by hand</button></div></div>
 <div id="bust"></div><section id="overview"></section><section id="todo"></section><section id="approve"></section><section id="sheet"></section><section id="invoices"></section><section id="back"></section><section id="expenses"></section><section id="gated"></section><section id="log"></section><section id="settings"></section>
 </main></div><dialog class="ap" id="ap" aria-labelledby="apt"></dialog><div class="toast" id="toast" role="status"></div>
-<script src="js/rules.js?v=26e44172" integrity="sha256-JuRBcoE4W6MsjPMuEap9xjvwsNqv8M77zuA3IFUtKaQ="></script>
-<script src="js/connect.js?v=09073ad0" integrity="sha256-CQc60GQis3CK3SnixISLf12FWO6TNMupvoJdLC6q57Q="></script>
-<script src="js/pages.js?v=b6618751" integrity="sha256-tmGHUZAz5m7lZtH7n1C+O3Tq1EKjQ7bl1NIrV+hVuL0="></script>
-<script src="js/popups.js?v=3fabdcf8" integrity="sha256-P6vc+IwilW3KzrCZDRTfXFo5g8ronKvKyouB/ZRd+JM="></script>
-<script src="js/invoices.js?v=303c9048" integrity="sha256-MDyQSFl54wkFhaOJX8E36QIzyNLAhBgvHfmTDiGBVls="></script>
-<script src="js/clicks.js?v=856edc71" integrity="sha256-hW7ccR1cEJUzf+kI+UrESFhD3FQklAwsiWBXzHcKwzc="></script>
+<script src="js/rules.js?v=885a8a27" integrity="sha256-iFqKJ+BZZafmeQrYeFT3xskcZl+fXEkD+otxLTBDN8I="></script>
+<script src="js/connect.js?v=ea40bd35" integrity="sha256-6kC9NeDOBtVHDQlJ9Kz0YA3hK+wQryeFQpRshlyLTbY="></script>
+<script src="js/pages.js?v=875555e8" integrity="sha256-h1VV6MfCJTQ7L6bn9yioaFK0Xg3R6HZr7ZG0a8UehDM="></script>
+<script src="js/popups.js?v=c3ec0346" integrity="sha256-w+wDRiuskIPCmQkeXSdy7gwe3PMD8aiO6hJu1EKiaqQ="></script>
+<script src="js/invoices.js?v=752afcc9" integrity="sha256-dSr8yZ4NIUDRH3PNmyoZff2NiDM9MKXHoG8MzWW5CZo="></script>
+<script src="js/clicks.js?v=68b9d12f" integrity="sha256-aLnRL65Cl7p8ZpOHAcj1VYVkWeT8S/TYOoZPT589LqE="></script>
 </body>
 </html>
