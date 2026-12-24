@@ -7,6 +7,7 @@ const act=async(b,fn,say)=>{b.disabled=true;try{await fn();await load();if(say)t
 const gonE=()=>{toast('That one has just changed. Look at it again');if(loaded)draw()},pick=s=>{const n=s.indexOf(':'),k=s.slice(0,n),i=s.slice(n+1);return Q[k].find(x=>id(x)===i)||null},pickBack=o=>Q.back.find(x=>x.order_no===o)||null;
 document.addEventListener('change',e=>{const i=e.target.dataset?.tk;if(i===undefined)return;e.target.checked?TK.add(i):TK.delete(i);const o=$('#approve .tickbar');if(o)o.outerHTML=tkBar()});
 document.addEventListener('click',async e=>{const w=e.target.closest('[data-gorow]');if(w){location.hash=w.dataset.gorow;if(loaded)draw();return}const b=e.target.closest('button,[data-ln]');if(!b||e.target.closest('a'))return;const d=b.dataset;
+  if('side'in d){slim(!small());b.setAttribute('aria-expanded',!small());return}
   if('tka'in d){const n=ticked().length;TK=new Set(n?[]:shownQ().slice(0,show).map(id));return draw()}
   if('af'in d){af=d.af;TK=new Set();show=60;return draw()}if('sf'in d){sf=d.sf;return grid()}
   if(d.pv){const x=Q.ready.find(x=>id(x)===d.pv);if(!x)return gonE();draft[d.pv]={...dr(x),provider:dr(x).provider===d.p?'':d.p};return cardNow(d.pv)}
@@ -25,7 +26,7 @@ document.addEventListener('click',async e=>{const w=e.target.closest('[data-goro
   else if(d.nmoff){const n=NM.find(x=>x.id===+d.nmoff);if(!d.sure){d.sure=1;b.textContent='Take '+n.name+' off?';return}act(b,()=>rpc('name',{p_kind:n.kind,p_name:n.name,p_on:false}),n.name+' is off the list')}
   else if(d.nmon){const n=NM.find(x=>x.id===+d.nmon);act(b,()=>rpc('name',{p_kind:n.kind,p_name:n.name,p_on:true,p_inbox:n.inbox}),n.name+' is back on the list')}
   else if(d.stop){if(!d.sure){d.sure=1;b.textContent='Press again';return}act(b,()=>rpc('stop_person',{p_user:d.stop}),'Switched off')}
-  else if('out'in d){try{await http('/auth/v1/logout?scope=local',{method:'POST'})}catch(x){}keep({at:'',rt:'',exp:0,uid:''});location.reload()}else if('try'in d)load();else if('disc'in d){keep({url:'',key:'',at:'',rt:'',exp:0,uid:''});location.reload()}
+  else if('out'in d){try{await http('/auth/v1/logout?scope=local',{method:'POST'})}catch(x){}keep({at:'',rt:'',exp:0,uid:''});location.reload()}else if('try'in d)load();else if('magic'in d){try{await navigator.clipboard.writeText(await magic());toast('Copied. Paste it in a message to them')}catch(x){toast(x instanceof Say?x.message:'This browser would not copy')}}else if('disc'in d){keep({url:'',key:'',dom:'',at:'',rt:'',exp:0,uid:''});location.reload()}
   else if('exp'in d)act(b,async()=>{await backUp()});else if('imp'in d)putBack();else if('mo'in d)act(b,async()=>{const f=$('#mof').value;if(!/^20\d\d-\d\d-\d\d$/.test(f))return toast('Pick a day to start from');await mailOut(f)});else if(d.mf){b.disabled=true;try{await(d.mf==='on'?stepOn():stepOff())}catch(x){toast(x.message)}b.disabled=false}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches?.('tr[data-ln]'))edit(e.target.dataset.ln)});
 document.addEventListener('input',e=>{if(e.target.id==='fq'){find=e.target.value;grid()}if(e.target.id==='tq'){find=e.target.value;if(find.trim().length>1){location.hash='sheet';draw();const q=$('#fq');q.focus();q.setSelectionRange(find.length,find.length);e.target.value=''}}});
@@ -35,5 +36,5 @@ document.addEventListener('change',e=>{const k=e.target.dataset?.gf;if(k!=null){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.mn!=null){e.preventDefault();const a=[...$$('[data-mn]')];a[a.indexOf(e.target)+1]?.focus()}});
 $('#ap').addEventListener('close',()=>{if(loaded&&page==='approve')Q.ready.forEach(x=>draft[id(x)]&&cardNow(id(x)))});
 document.addEventListener('submit',e=>{if(e.target.id==='addn'){e.preventDefault();const f=new FormData(e.target);act(e.target.querySelector('.go'),()=>rpc('name',{p_kind:f.get('kind'),p_name:f.get('name'),p_on:true,p_inbox:f.get('inbox')==='on'}),'Added')}if(e.target.id==='addp'){e.preventDefault();const f=new FormData(e.target);act(e.target.querySelector('.go'),()=>rpc('add_person',{p_email:f.get('email'),p_name:f.get('name'),p_role:f.get('role')}),'Added')}});
-addEventListener('hashchange',()=>{if(loaded&&page!==location.hash.slice(1)){show=60;draw()}});
-$('#tqi').innerHTML=svg('find');$('#boot').remove();gate();if(K.url&&K.key&&(K.at||K.rt))load();
+addEventListener('hashchange',async()=>{if(location.hash.startsWith('#join=')){const was=K.url,m=await join();if(loaded&&K.url===was){draw();if(m)toast(m);return}if(m)return gate(m);location.reload();return}if(loaded&&page!==location.hash.slice(1)){show=60;draw()}});
+$('#tqi').innerHTML=svg('find');$('#boot').remove();join().catch(()=>'').then(m=>{gate(m);if(K.url&&K.key&&(K.at||K.rt))load()});
