@@ -61,7 +61,7 @@ table.sh{border-collapse:separate;border-spacing:0;font-size:12px;white-space:no
 
 /* invoices */
 .tile{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--h) 22%,transparent);color:var(--h);flex:none}
-.r2{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.how2{color:var(--m)!important;font-size:12.5px;margin:-3px 0 6px!important;max-width:120ch}.tkb{width:16px}.shp td:nth-child(3){min-width:240px}.shp .in{height:28px}.inv .row .pill{min-width:58px;text-align:center}
+.gin{margin:8px 2px!important}.gic{margin-bottom:8px}.gis{margin:4px 0 6px;padding-left:22px;max-width:86ch;line-height:1.5}.gis li{margin:5px 0;padding-left:4px}.gis li::marker{color:var(--ac,#62a8ff);font-weight:700}.r2{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.how2{color:var(--m)!important;font-size:12.5px;margin:-3px 0 6px!important;max-width:120ch}.tkb{width:16px}.shp td:nth-child(3){min-width:240px}.shp .in{height:28px}.inv .row .pill{min-width:58px;text-align:center}
 .inv .ivr{display:grid;grid-template-columns:16px minmax(0,1fr) auto auto;gap:0 12px}.ivr .pic{width:16px;height:16px;font-size:10px;border-radius:4px}.ivr .acts{display:flex;gap:4px;justify-content:flex-end}
 
 /* expenses, gated brands, settings */
