@@ -110,11 +110,28 @@ const oddNo=(no,shop)=>{const s=cleanNo(no,shop);return!!s&&!AMZNO.test(s)&&(isA
 /* the same Amazon order cannot belong to two accounts. Shop numbers are left out, because a guest order is allowed to come to any inbox */
 const byNo=new WeakMap(),noMap=lines=>{let m=byNo.get(lines);if(!m){m=new Map();for(const x of lines)if(!x.removed&&x.account&&AMZNO.test(x.order_no||'')){const k=payKey(x.order_no);(m.get(k)||m.set(k,[]).get(k)).push(x)}byNo.set(lines,m)}return m};
 const otherAcc=(l,lines)=>AMZNO.test(l.order_no||'')&&l.account?(noMap(lines).get(payKey(l.order_no))||[]).find(x=>x.id!==l.id&&x.account!==l.account)||null:null;
+/* an ASIN is B0 and 8 more, or a book number */
+const badAsin=a=>!!a&&!/^(B0[A-Z0-9]{8}|\d{9}[\dX])$/i.test(String(a).trim());
+/* the SKU says the shop, price, date, provider and units again. Profit by provider is read from it, so it must say the same as the line. Once it is on Amazon it cannot change, so it is left alone */
+function skuOdd(l){const s=String(l.sku||'').trim();if(l.tab!=='oa'||!s||/^gated$/i.test(s)||l.in_amz)return '';const p=s.split('_'),pv=PROV[l.provider];if(p.length!==6||!/^\d+(\.\d+)?$/.test(p[1])||!/^\d{4,6}$/.test(p[2])||!/^\d+$/.test(p[5]))return 'The SKU looks wrong';
+  const[,m,d]=String(l.ordered_on||'').split('-'),no=[];if(pv&&p[4].replace(/\d+$/,'').toLowerCase()!==pv.toLowerCase())no.push('provider');if(+p[5]!==+l.qty)no.push('units');if(Math.abs(+p[1]-l.buy_price)>.011)no.push('price');if(d&&p[2].slice(0,4)!==d+m)no.push('date');
+  return no.length?'The SKU does not match the '+no.join(' and '):''}
+/* more units on the lines than the shop's emails say were ordered: the same order has been counted twice */
+const byCard=new WeakMap(),cardMap=cards=>{let m=byCard.get(cards);if(!m){m=new Map();for(const c of cards)if(c.order_no&&c.asin&&num(c.qty)&&c.status!=='ignored'&&/^(Order|Dispatched|S&S)$/.test(c.kind)){const k=payKey(c.order_no)+'|'+c.asin.toUpperCase();(m.get(k)||m.set(k,[]).get(k)).push(c)}byCard.set(cards,m)}return m};
+const byOrd=new WeakMap(),ordMap=lines=>{let m=byOrd.get(lines);if(!m){m=new Map();for(const x of lines)if(!x.removed&&x.order_no&&x.asin){const k=payKey(x.order_no)+'|'+x.asin.toUpperCase();m.set(k,(m.get(k)||0)+x.qty/(x.pack||1))}byOrd.set(lines,m)}return m};
+function tooMany(l,lines,cards){if(!cards||!l.order_no||!l.asin)return '';const k=payKey(l.order_no)+'|'+l.asin.toUpperCase(),cs=cardMap(cards).get(k);if(!cs)return '';const per=new Map();let d=0;for(const c of cs)if(c.kind==='Dispatched')d+=num(c.qty);else per.set(c.email_id||c.key,(per.get(c.email_id||c.key)||0)+num(c.qty));
+  const n=Math.max(d,0,...per.values()),have=Math.round(ordMap(lines).get(k)||0);return n&&have>n?'The emails say '+n+(n===1?' unit':' units')+', the lines for this order have '+have:''}
+/* the shop as it is always written, so "mifarma" and "Mifarma " are one shop. near: one or two letters out, like Gillete */
+const shopAs=(v,known)=>{const s=String(v||'').replace(/\s+/g,' ').trim(),k=shopKey(s);return s&&known.find(x=>x===s)||known.find(x=>shopKey(x)===k&&k)||s};
+const gap=(a,b)=>{let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(r[j]+1,q[j-1]+1,r[j-1]+(a[i-1]===b[j-1]?0:1));r=q}return r[b.length]};
+const shopNear=(v,known)=>{const k=shopKey(v);if(k.length<5||known.some(x=>shopKey(x)===k))return '';return known.find(x=>{const y=shopKey(x);return y.length>4&&Math.abs(y.length-k.length)<3&&gap(k,y)<=(k.length>7?2:1)})||''};
+/* units x price against the spend. A gift card makes the price smaller and not the spend, so its exact % is fine. A penny a unit is rounding */
+const addsUp=l=>{const d=Math.abs(l.buy_price*l.qty-l.spend);return d<=Math.max(1,l.spend*.02,l.qty*.01)||l.tab==='oa'&&[4,5,6,7,8,10].some(g=>Math.abs(buyEach(l.spend,l.qty,g)-l.buy_price)<.0101)};
 /* things wrong with a line, in plain words */
-function faults(l,lines){const f=[];if(l.removed)return f;if(l.cancelled_qty>=l.qty)return f;
+function faults(l,lines,cards){const f=[];if(l.removed)return f;if(l.cancelled_qty>=l.qty)return f;
   if(!l.sku&&l.tab!=='plub')f.push('No SKU');if(l.tab==='oa'&&!l.asin)f.push('No ASIN');if(!l.order_no)f.push('No order number');if(!l.account)f.push('No account');if(l.tab==='oa'&&!l.provider)f.push('No provider');
-  if(Math.abs(l.buy_price*l.qty-l.spend)>Math.max(1,l.spend*.08))f.push('Units and price do not add up to the spend');
-  if(l.order_no&&l.asin&&lines.some(x=>x.id!==l.id&&!x.removed&&x.order_no===l.order_no&&x.asin===l.asin&&x.provider===l.provider))f.push('Same order is on twice');
+  if(!addsUp(l))f.push('Units and price do not add up to the spend');if(l.tab!=='plub'&&badAsin(l.asin))f.push('The ASIN looks wrong');const so=skuOdd(l),tm=tooMany(l,lines,cards);if(so)f.push(so);if(tm)f.push(tm);
+  if(l.order_no&&l.asin&&lines.some(x=>x.id!==l.id&&!x.removed&&x.order_no===l.order_no&&x.asin===l.asin&&x.provider===l.provider)&&!tm)f.push('Same order is on twice');
   if(oddNo(l.order_no,l.bought_from))f.push('Order number looks wrong');const oa=otherAcc(l,lines);if(oa)f.push('Same order number is on '+oa.account+' too');return f}
 /* ---- invoices ---- */
 const HOWS={ask:'Ask the shop',download:'Download it',emailed:'Comes by email',paper:'Paper receipt',unsure:'Not sure yet'},CHASE=10;

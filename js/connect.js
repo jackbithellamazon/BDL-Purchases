@@ -1,6 +1,6 @@
 /* BDL Purchases - connection, sign-in and loading. No key is ever in here: it is typed in on each device */
 if(self!==top){document.body.textContent='Open BDL Purchases on its own page.';throw new Error('framed')}
-const VER='2.7',$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const VER='2.9',$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gbp=n=>'£'+Number(n||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}),gb0=n=>'£'+Math.round(n||0).toLocaleString('en-GB');
 const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),dm=s=>s?+s.slice(8,10)+' '+MON[+s.slice(5,7)-1]+' '+s.slice(0,4):'No date',uk=s=>s?s.split('-').reverse().join('/'):'';
