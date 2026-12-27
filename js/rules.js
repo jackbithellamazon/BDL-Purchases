@@ -219,3 +219,54 @@ const GT={have:b=>+(b.how==='codes'?b.codes:b.units)||0,
   /* the fewest orders that add up to what is needed, and among those the closest to it. The last 6 months first, and ones with their invoice first, whenever there are enough of those */
   pick:(orders,goal,day)=>{const go=L=>{const a=[...L].sort((x,y)=>y.qty-x.qty),out=[];let n=0;for(const o of a){if(n>=goal)break;out.push(o);n+=+o.qty}if(!goal||n<goal)return null;const last=out.pop(),need=goal-(n-last.qty),b=a.filter(o=>!out.includes(o)&&o.qty>=need).pop();out.push(b||last);return out};
     const from=new Date(Date.parse(day)-182*864e5).toISOString().slice(0,10),new6=o=>o.ordered_on&&o.ordered_on>=from,has=o=>!o.line||o.invoice;return go(orders.filter(o=>new6(o)&&has(o)))||go(orders.filter(new6))||go(orders.filter(has))||go(orders)||[]}};
+/* ---- expense receipts. A bank writes HELIUM10.COM or PAYPAL *INSTANTPRIN, an email says Helium 10 or instantprint: the same name once the spaces and signs are gone ---- */
+const RC=(()=>{const flat=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g,''),DULL=/^(limited|company|group|payments?|billing|receipts?|invoices?|support|accounts?|orders?|online|london|dublin|manchester|https?|email|hello|info|team|business|amazon|service|services|subscription|noreply|donotreply|paypal|united|kingdom|store|sales|customer)$/;
+  const once=f=>{const m=new Map();return s=>{let v=m.get(s);if(v===undefined){if(m.size>20000)m.clear();m.set(s,v=f(s))}return v}},flat1=once(flat);
+  const names=once(s=>{s=String(s||'').toLowerCase().replace(/^(paypal|dojo|sumup|sq|zettle|klarna|stripe) ?\*\s*/,'');return[...new Set([flat(s.replace(/\b(ltd|limited|inc|llc|pbc|plc|co|uk|com)\b/g,'')),...s.split(/[^a-z0-9]+/)])].filter(w=>w.length>=4&&!DULL.test(w)&&!/^\d+$/.test(w))});
+  const same=(a,b)=>{const A=flat1(a),B=flat1(b);const x=names(a),y=names(b),on=(p,q,Q)=>p.some(w=>w.length>5?Q.includes(w):q.includes(w));return!!A&&!!B&&(on(x,y,B)||on(y,x,A))};
+  const days=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5,pen=r=>r.amount==null?null:Math.round(+r.amount*100);
+  /* everything that needs a receipt: each payment, and each expense order that is not one of those payments. exact = same name, same pennies, within 7 days, and nothing else could be meant */
+  function list(bills,recs,orders){const by=new Map(recs.map(r=>[r.id,r])),used=new Set(bills.map(b=>b.rec).filter(Boolean)),free=recs.filter(r=>r.state!=='no'&&!used.has(r.id)&&!r.order_no).map(r=>({...r,t0:Date.parse(r.day)})),rows=[];
+    const pays=(b,o)=>o.cur==='GBP'&&Math.round(o.amount*100)===+b.pennies&&days(b.day,o.day)<=10&&same(b.who+' '+b.words,o.shop),oFor=new Map(),oGone=new Set();for(const b of bills){const m=orders.filter(o=>!oGone.has(o.k)&&pays(b,o));if(m.length===1&&bills.filter(x=>pays(x,m[0])).length===1){oFor.set(b.id,m[0]);oGone.add(m[0].k)}}
+    const recO=o=>recs.filter(r=>r.state!=='no'&&r.order_no&&r.order_no===o.order_no).sort((a,b)=>!!b.link-!!a.link||b.id-a.id)[0]||null;
+    const near=b=>free.filter(r=>r.t0-Date.parse(b.day)<13e8&&Date.parse(b.day)-r.t0<13e8&&days(b.day,r.day)<=(pen(r)===+b.pennies&&r.cur==='GBP'?15:7)&&(pen(r)===null||r.cur!=='GBP'||Math.abs(pen(r)-b.pennies)<=1)&&same(b.who+' '+b.words,r.who+' '+r.subject)).sort((x,y)=>(pen(y)===+b.pennies)-(pen(x)===+b.pennies)||days(b.day,x.day)-days(b.day,y.day));
+    const hit=(b,r)=>r.cur==='GBP'&&pen(r)===+b.pennies&&days(b.day,r.day)<=7&&same(b.who+' '+b.words,r.who);
+    for(const b of bills){const o=oFor.get(b.id),rec=by.get(b.rec)||o&&recO(o)||null,open=!rec&&b.state!=='none',maybe=open?near(b):[],h=open?maybe.filter(r=>hit(b,r)):[];
+      rows.push({k:'b'+b.id,bill:b,day:b.day,who:b.who||b.words,words:b.words,amount:b.pennies/100,cur:'GBP',acc:b.acc,order_no:o?.order_no||'',item:o?.item||'',rec,state:rec?'got':b.state==='none'?'none':'missing',maybe:maybe.slice(0,3),exact:h.length===1&&bills.filter(x=>!x.rec&&x.state!=='none'&&hit(x,h[0])).length===1?h[0]:null})}
+    for(const o of orders)if(!oGone.has(o.k)){const rec=recO(o);rows.push({k:'o'+o.k,order:o,day:o.day,who:o.shop||'Order',words:'',amount:o.amount||null,cur:o.cur,acc:o.inbox,order_no:o.order_no,item:o.item,rec,state:rec?'got':'missing',maybe:[],exact:null})}
+    return rows.sort((a,b)=>b.day.localeCompare(a.day)||a.k.localeCompare(b.k))}
+  /* what the bot found from people he has not sorted yet, one row for each sender */
+  const senders=recs=>{const m=new Map();for(const r of recs)if(r.state==='new'){const k=flat(r.who)||'?';(m.get(k)||m.set(k,{who:r.who||'No name',recs:[]}).get(k)).recs.push(r)}return[...m.values()].map(g=>({...g,recs:g.recs.sort((a,b)=>b.day.localeCompare(a.day))})).sort((a,b)=>b.recs.length-a.recs.length||a.who.localeCompare(b.who))};
+  /* the payments file. One a line: day, who, amount, card, the bank's own words. The same payment twice on one day stays two */
+  function read(text){const rows=[],bad=[],n=new Map();String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/).forEach((l,i)=>{if(!l.trim()||i===0&&/^\W*day\b/i.test(l))return;const c=[];l.replace(/("(?:[^"]|"")*"|[^,\t]*)(,|\t|$)/g,(m,v,e,at)=>{if(at<l.length||!c.length)c.push(/^"/.test(v)?v.slice(1,-1).replace(/""/g,'"'):v.trim());return''});
+      const[day,who,amt,acc='',w='']=c,a=String(amt||'').replace(/[£\s]/g,'').replace(/^(\d{1,3}(?:,\d{3})+)(\.\d\d)?$/,(m,x,y)=>x.replace(/,/g,'')+(y||''));if(!/^20\d\d-\d\d-\d\d$/.test(day||'')||isNaN(Date.parse(day))||new Date(Date.parse(day)).toISOString().slice(0,10)!==day||!who||!/^\d{1,7}(\.\d{1,2})?$/.test(a)||!+a){bad.push(i+1);return}
+      const r={day,who,words:w||who,pennies:Math.round(+a*100),acc},k=[day,r.words,r.pennies,acc].join('|');n.set(k,(n.get(k)||0)+1);rows.push({...r,nth:n.get(k)})});return{rows,bad}}
+  /* one search box: a name, an order number, or an amount like 75.39 */
+  const find=(r,q)=>{q=String(q||'').trim().toLowerCase();if(!q)return true;const a=q.replace(/[£,\s]/g,'');if(/^\d+(\.\d{1,2})?$/.test(a)&&r.amount!=null&&r.amount.toFixed(2).startsWith(a.includes('.')?a:a+'.'))return true;const all=[r.who,r.words,r.item,r.order_no,r.rec?.subject].join(' ').toLowerCase();return q.split(/\s+/).every(w=>all.includes(w))||flat(q).length>3&&flat(all).includes(flat(q))};
+  return{same,list,senders,read,find}})();
+/* ---- what still has to go on Amazon: 2027 lines on the AMZ - OA tab that are not ticked as added. Oldest first ---- */
+const TL=(()=>{const wordsOf=s=>' '+String(s||'').toLowerCase().normalize('NFKD').replace(/['\u2019\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  const left=l=>l.qty-l.cancelled_qty,list=lines=>lines.filter(l=>!l.removed&&l.tab==='oa'&&l.ordered_on>='2027-01-01'&&!l.in_amz&&left(l)>0).sort((a,b)=>a.ordered_on.localeCompare(b.ordered_on)||a.id-b.id);
+  /* what has to be on the line before anybody can list it */
+  const need=l=>[/^[A-Z0-9]{10}$/i.test(l.asin||'')?'':'the ASIN',String(l.sku||'').trim()&&!/^gated$/i.test(String(l.sku).trim())?'':'the SKU'].filter(Boolean);
+  const gated=(l,brands)=>brands.find(b=>b.stage!=='open'&&wordsOf(l.name).includes(' '+b.key+' '))||null;
+  const row=l=>[l.sku,l.asin,listPrice(l.min_price)??'',+l.min_price||'',l.buy_price,left(l)];
+  return{left,list,need,gated,row}})();
+/* ---- the Amazon invoice tracker: one row for each account and country. Only 2027 lines, the 2026 ones live on the 2026 sheet ----
+   get = sent, and no run since then has covered it. soon = not sent yet, so Amazon has not made an invoice. filing = run in the last 2 days, the bot files overnight. stuck = a run should have brought it and did not */
+const AR=(()=>{const SITE=Object.fromEntries(Object.entries(MARKET).map(([k,v])=>[v.toLowerCase(),k])),LAND={UK:'UK',DE:'Germany',IT:'Italy',FR:'France',ES:'Spain',NL:'Netherlands'},add=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10),site=s=>SITE[String(s||'').trim().toLowerCase()]||(/^amazon( business)?$/i.test(String(s||'').trim())?'UK':''),min=a=>a.filter(Boolean).sort()[0]||null,max=a=>a.filter(Boolean).sort().pop()||null;
+  function rows(lines,cards,runs,today,old=[]){const sent=new Map();for(const c of cards)if(c.kind==='Dispatched'&&c.order_no){const d=isoDay(c.email_date),k=c.order_no;if(d)for(const x of[k,k+'|'+String(c.asin||'').toUpperCase()])if(!sent.has(x)||d<sent.get(x))sent.set(x,d)}
+    /* the day it was sent. No dispatch email after 3 weeks: treat it as sent, so it can never be forgotten */
+    const when=l=>{const o=l.order_no,d=o&&(sent.get(o+'|'+String(l.asin||'').toUpperCase())||sent.get(o+'|')||(lines.filter(x=>x.order_no===o&&!x.removed).length===1?sent.get(o):null));return d||(l.stage!=='Ordered'?l.ordered_on:add(l.ordered_on,21)<=today?add(l.ordered_on,21):null)};
+    const by=new Map(),row=(a,s)=>by.get(a+'|'+s)||by.set(a+'|'+s,{k:a+'|'+s,account:a,site:s,land:LAND[s],got:0,newest:null,get:[],soon:[],filing:[],stuck:[],runs:[]}).get(a+'|'+s);
+    for(const r of runs)if(!r.removed)row(r.account,r.site).runs.push({...r,day:isoDay2(r.at)});for(const g of old)if(g.done_on&&!by.has(g.account+'|UK'))row(g.account,'UK');for(const r of by.values())r.runs.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+    for(const l of lines){const s=site(l.bought_from);if(!s||l.removed||l.invoice_na||l.cancelled_qty>=l.qty||l.ordered_on<'2027-01-01'||!l.account)continue;const r=row(l.account,s);if(l.invoice_url){r.got++;if(!r.newest||l.ordered_on>r.newest)r.newest=l.ordered_on;continue}
+      const d=when(l),run=d&&r.runs.find(x=>l.ordered_on>=x.from_on&&l.ordered_on<=x.to_on&&x.day>=add(d,1));(d?run?r.runs.some(x=>x===run&&add(x.day,2)>today)?r.filing:r.stuck:r.get:r.soon).push(l)}
+    for(const r of by.values()){const last=r.runs[0]||null,first=!r.runs.some(x=>x.to_on>='2027-01-01'),o=old.find(g=>g.account===r.account),to=max(r.runs.map(x=>x.to_on))||o?.done_on||null,days=a=>a.map(l=>l.ordered_on);for(const k of['get','soon','filing','stuck'])r[k].sort((a,b)=>a.ordered_on.localeCompare(b.ordered_on)||a.id-b.id);
+      r.last=last;r.old=!last&&o?.done_on||null;r.missing=r.get.length+r.soon.length+r.filing.length+r.stuck.length;r.first=first;
+      /* the next run starts at the oldest order that still needs one, and never after the day the last run stopped */
+      r.from=min([min(days(r.get)),to&&to<=today?to:null,first?add(today,-60):null])||today;r.next=min([min(days([...r.get,...r.soon])),to&&to<=today?to:null])||today;
+      if(last){const still=new Set([...r.get,...r.soon,...r.filing,...r.stuck].map(l=>l.id));r.was=last.lines.length;r.came=last.lines.filter(i=>!still.has(+i)).length}}
+    return[...by.values()].sort((a,b)=>b.get.length-a.get.length||b.stuck.length-a.stuck.length||a.account.localeCompare(b.account)||a.site.localeCompare(b.site))}
+  const isoDay2=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'});
+  return{rows,site,LAND}})();
