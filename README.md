@@ -1,6 +1,6 @@
 # BDL Purchases
 
-Version 3.2, built 27 December 2026.
+Version 3.3, built 27 December 2026.
 
 One place for every order: it comes in from the shop's email, a person approves it, and it goes on the purchase sheet.
 
