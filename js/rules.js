@@ -196,3 +196,26 @@ function mailList(rows,skip,open,bots){
   for(const b of bots)out.push([b.inbox,'','HOW FAR BACK','','','','','','','',(b.back_to?'emails read back to '+b.back_to:'not started')+(b.finished?', finished':', NOT FINISHED')+(b.problem?'. '+b.problem:'')]);
   return {csv:'\ufeff'+out.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n',n,left,part:!bots.length||bots.some(b=>!b.finished)};
 }
+/* ---- China orders. Whole pennies, so the shares always add back up to what was paid. A cost is a number, 'none' (there was not one) or null (still to come). The database works it out again itself and refuses a total that is not the same ---- */
+const CN=(()=>{const isIn=v=>v==='none'||v!=null&&/^\d{1,7}(\.\d{1,2})?$/.test(String(v)),val=v=>v==='none'||!isIn(v)?0:Math.round(+v*100);
+  const share=(total,w)=>{const s=w.reduce((a,b)=>a+b,0),use=s>0?w:w.map(()=>1),sum=s>0?s:w.length,out=use.map(x=>Math.floor(total*x/sum));let left=total-out.reduce((a,b)=>a+b,0);use.map((x,i)=>[total*x%sum,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([,i])=>{if(left>0){out[i]++;left--}});return out};
+  const same=s=>String(s||'').trim().toLowerCase();
+  function work(o){const miss=[],P=o.prods,m=P.length>1,nm=(p,i)=>String(p.name||'').trim()||'product '+(i+1);if(!o.date)miss.push('the day you ordered');
+    P.forEach((p,i)=>{const f=m?' for '+nm(p,i):'';if(!String(p.name||'').trim())miss.push('the name'+(m?' of product '+(i+1):' of the product'));else if(P.some((q,j)=>j<i&&same(q.name)===same(p.name)))miss.push('a different name for the second '+nm(p,i));if(!/^[1-9]\d{0,6}$/.test(p.units??''))miss.push('units'+f);if(!val(p.paid))miss.push('stock paid'+f);});
+    if(!o.together)o.ships.forEach((s,i)=>{if(!isIn(s.paid))miss.push('shipping'+(o.ships.length>1?' '+(i+1):''))});P.forEach((p,i)=>{const f=m?' for '+nm(p,i):'';if(!isIn(p.duty))miss.push('duty'+f);if(!isIn(p.vat))miss.push('import VAT'+f)});if(!isIn(o.agent))miss.push('UK agent bill');if(!isIn(o.other))miss.push('anything else');
+    const shared=(o.together?0:o.ships.reduce((n,s)=>n+val(s.paid),0))+val(o.agent)+val(o.other),sh=share(shared,P.map(p=>o.by==='units'?Math.max(0,+p.units||0):val(p.paid)));
+    const lines=P.map((p,i)=>{const t=val(p.paid)+val(p.duty)+val(p.vat)+sh[i],u=+p.units||0;return{k:p.k,name:nm(p,i),units:u,stock:val(p.paid),duty:val(p.duty),vat:val(p.vat),shared:sh[i],total:t,each:u?Math.round(t/u):0}});
+    return{miss,shared,lines,total:lines.reduce((n,l)=>n+l.total,0),ready:!miss.length}}
+  /* the five things to fill in: stock, shipping, duty and VAT, UK agent, anything else */
+  const five=o=>{const P=o.prods;return[P.every(p=>val(p.paid)>0&&+p.units>0),!!o.together||o.ships.every(s=>isIn(s.paid)),P.every(p=>isIn(p.duty)&&isIn(p.vat)),isIn(o.agent),isIn(o.other)]};
+  /* what the same product cost before, in pennies each: the newest of the lines here and the 2026 sheet. skip = this order's own lines */
+  const before=(name,lines,past,skip)=>{const k=same(name);if(!k)return null;const a=[...lines.filter(l=>!l.removed&&l.tab==='plub'&&l.qty>0&&same(l.name)===k&&!skip.has(l.id)&&/alibaba/i.test(l.bought_from)).map(l=>({p:Math.round(l.spend/l.qty*100),on:l.ordered_on})),...past.filter(x=>same(x.name)===k).map(x=>({p:Math.round(x.price*100),on:x.ordered_on||'',old:true}))].sort((a,b)=>a.on<b.on?1:-1);return a[0]||null};
+  /* what you typed in a £ box: '' = still to come, NaN = not an amount. A comma only counts in thousands, so 12,50 is never read as 1250 */
+  const typed=s=>{s=String(s).replace(/[£\s]/g,'');if(s==='')return null;if(/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s))s=s.replace(/,/g,'');if(/^\.\d/.test(s))s='0'+s;s=s.replace(/\.$/,'').replace(/^0+(?=\d)/,'');return isIn(s)&&s!=='none'?s:NaN};
+  return{isIn,val,share,work,five,before,typed}})();
+/* ---- gated brands ---- */
+const GT={have:b=>+(b.how==='codes'?b.codes:b.units)||0,
+  stage:b=>b.stage==='open'?'Open to sell':b.stage==='sent'?'Sent to Amazon':b.goal&&GT.have(b)>=b.goal?'Ready to send':b.how==='codes'?'Waiting for codes':'Buying',
+  /* the fewest orders that add up to what is needed, and among those the closest to it. The last 6 months first, and ones with their invoice first, whenever there are enough of those */
+  pick:(orders,goal,day)=>{const go=L=>{const a=[...L].sort((x,y)=>y.qty-x.qty),out=[];let n=0;for(const o of a){if(n>=goal)break;out.push(o);n+=+o.qty}if(!goal||n<goal)return null;const last=out.pop(),need=goal-(n-last.qty),b=a.filter(o=>!out.includes(o)&&o.qty>=need).pop();out.push(b||last);return out};
+    const from=new Date(Date.parse(day)-182*864e5).toISOString().slice(0,10),new6=o=>o.ordered_on&&o.ordered_on>=from,has=o=>!o.line||o.invoice;return go(orders.filter(o=>new6(o)&&has(o)))||go(orders.filter(new6))||go(orders.filter(has))||go(orders)||[]}};

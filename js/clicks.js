@@ -1,6 +1,6 @@
 /* BDL Purchases - every button and box, and the start. Loaded last */
 /* one file missing or out of step: stop here, and the page says so by itself */
-if([typeof missing,typeof http,typeof settings,typeof popup,typeof targets].some(t=>t!=='function'))throw new Error('Some of the app files did not load');
+if([typeof missing,typeof http,typeof settings,typeof popup,typeof targets,typeof china].some(t=>t!=='function'))throw new Error('Some of the app files did not load');
 /* ---- clicks ---- */
 const act=async(b,fn,say)=>{b.disabled=true;try{await fn();await load();if(say)toast(say)}catch(e){b.disabled=false;toast(e.message)}};
 /* a button is tied to its order, never to its place in the list: the list can change under it */
