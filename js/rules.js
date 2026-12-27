@@ -144,10 +144,13 @@ function missing(lines,S,asks,today,now=Date.now()){const by=new Map();
     const o=by.get(k)||by.set(k,{k,shop:sup?sup.name:l.bought_from||'No shop',key:sup?sup.key:shopKey(l.bought_from),sup,order_no:l.order_no,account:l.account,from:askFrom(l),lines:[],spend:0,ordered_on:l.ordered_on}).get(k);
     o.lines.push(l);o.spend=r2(o.spend+counts(l));if(l.ordered_on<o.ordered_on)o.ordered_on=l.ordered_on}
   for(const o of by.values()){o.days=daysTo(o.ordered_on,today);o.how=o.sup?o.sup.how:'unsure';o.who=o.sup?o.sup.who:'Sarah';
+    const ld=+(o.sup?.last_days||0);o.last=ld?new Date(Date.parse(o.ordered_on+'T12:00:00Z')+ld*864e5).toISOString().slice(0,10):'';o.left=ld?ld-o.days:null;
     const a=asks.filter(x=>x.state!=='stopped'&&o.lines.some(l=>x.line_ids.map(Number).includes(+l.id))).sort((x,y)=>y.id-x.id)[0]||null;o.ask=a;
     const mins=t=>t?(now-Date.parse(t))/6e4:0;
-    o.state=!a?(o.days>=(o.sup?o.sup.wait_days:7)?'due':'early'):a.state==='sent'?(mins(a.sent_at)>=CHASE*1440?'chase':'asked'):a.state==='sending'?(mins(a.claimed_at)>15?'stuck':'sending'):a.state}
+    o.state=!a?(o.days>=(o.sup?o.sup.wait_days:7)?'due':'early'):a.state==='sent'?(mins(a.sent_at)>=CHASE*1440||o.left!==null&&o.left<=3&&mins(a.sent_at)>=2*1440?'chase':'asked'):a.state==='sending'?(mins(a.claimed_at)>15?'stuck':'sending'):a.state}
   return[...by.values()].sort((x,y)=>x.ordered_on.localeCompare(y.ordered_on)||x.k.localeCompare(y.k))}
+/* a shop with a last day: the nearest one comes first, then the rest, then the ones already past it */
+const dueRank=o=>o.left===null||o.left===undefined?1000:o.left>=0?o.left:2000-o.left;
 const TODO=['due','chase','failed','stuck'],WAITING=['ready','sending','asked'];
 /* the words of a request. {shop} {orders} {dates} are filled in */
 function askWords(words,list){const nos=[...new Set(list.map(o=>o.order_no).filter(Boolean))],day=d=>d.split('-').reverse().join('/');
