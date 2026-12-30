@@ -134,7 +134,9 @@ function faults(l,lines,cards){const f=[];if(l.removed)return f;if(l.cancelled_q
   if(l.order_no&&l.asin&&lines.some(x=>x.id!==l.id&&!x.removed&&x.order_no===l.order_no&&x.asin===l.asin&&x.provider===l.provider)&&!tm)f.push('Same order is on twice');
   if(oddNo(l.order_no,l.bought_from))f.push('Order number looks wrong');const oa=otherAcc(l,lines);if(oa)f.push('Same order number is on '+oa.account+' too');return f}
 /* ---- invoices ---- */
-const HOWS={ask:'Ask the shop',download:'Download it',emailed:'Comes by email',paper:'Paper receipt',unsure:'Not sure yet'},CHASE=10;
+const HOWS={emailed:'Comes by email',download:'Download it',ask:'Email the shop',form:'Website form',chat:'Live chat',paper:'Paper receipt',unsure:'Not sure yet'},CHASE=10;
+/* the ways a person can ask, and what to try if the first way fails */
+const VIAS={email:'Email',form:'Website form',chat:'Live chat',phone:'Phone'},BACKUPS={ask:'Email the shop',form:'Website form',chat:'Live chat',phone:'Ring them',download:'Download it',emailed:'Look in the inbox',paper:'Paper receipt'};
 const shopOf=(name,S)=>{const k=shopKey(name);return S.find(s=>s.key===k)||S.find(s=>(s.also||[]).includes(k))||null};
 /* BDL and Sales@ send their own. Anything else (Guest, in person) goes from BDL */
 const askFrom=l=>/^sales/i.test(l.account)?'Sales@':'BDL Account';
@@ -145,17 +147,23 @@ function missing(lines,S,asks,today,now=Date.now()){const by=new Map();
     o.lines.push(l);o.spend=r2(o.spend+counts(l));if(l.ordered_on<o.ordered_on)o.ordered_on=l.ordered_on}
   for(const o of by.values()){o.days=daysTo(o.ordered_on,today);o.how=o.sup?o.sup.how:'unsure';o.who=o.sup?o.sup.who:'Sarah';
     const ld=+(o.sup?.last_days||0);o.last=ld?new Date(Date.parse(o.ordered_on+'T12:00:00Z')+ld*864e5).toISOString().slice(0,10):'';o.left=ld?ld-o.days:null;
-    const a=asks.filter(x=>x.state!=='stopped'&&o.lines.some(l=>x.line_ids.map(Number).includes(+l.id))).sort((x,y)=>y.id-x.id)[0]||null;o.ask=a;
+    const mine=asks.filter(x=>x.state!=='stopped'&&o.lines.some(l=>x.line_ids.map(Number).includes(+l.id))).sort((x,y)=>y.id-x.id),a=mine[0]||null;o.ask=a;o.asked=mine.filter(x=>x.state==='sent').length;
     const mins=t=>t?(now-Date.parse(t))/6e4:0;
-    o.state=!a?(o.days>=(o.sup?o.sup.wait_days:7)?'due':'early'):a.state==='sent'?(mins(a.sent_at)>=CHASE*1440||o.left!==null&&o.left<=3&&mins(a.sent_at)>=2*1440?'chase':'asked'):a.state==='sending'?(mins(a.claimed_at)>15?'stuck':'sending'):a.state}
+    o.state=!a?(o.days>=(o.sup?o.sup.wait_days:7)?'due':'early'):a.state==='sent'?(mins(a.sent_at)>=CHASE*1440||o.left!==null&&o.left<=3&&mins(a.sent_at)>=2*1440?'chase':'asked'):a.state==='sending'?(mins(a.claimed_at)>15?'stuck':'sending'):a.state;
+    /* asked, reminded, still nothing: it stops being Sarah's and goes to Jack */
+    if(o.state==='chase'&&o.asked>+(o.sup?.chasers??1)){o.state='jack';o.who='Jack'}}
   return[...by.values()].sort((x,y)=>x.ordered_on.localeCompare(y.ordered_on)||x.k.localeCompare(y.k))}
 /* a shop with a last day: the nearest one comes first, then the rest, then the ones already past it */
 const dueRank=o=>o.left===null||o.left===undefined?1000:o.left>=0?o.left:2000-o.left;
-const TODO=['due','chase','failed','stuck'],WAITING=['ready','sending','asked'];
+const TODO=['due','chase','jack','failed','stuck'],ASKABLE=['due','chase','jack','failed'],WAITING=['ready','sending','asked'];
 /* the words of a request. {shop} {orders} {dates} are filled in */
+/* a reminder says so, and says when we asked before */
 function askWords(words,list){const nos=[...new Set(list.map(o=>o.order_no).filter(Boolean))],day=d=>d.split('-').reverse().join('/');
   const orders=list.map(o=>'- '+(o.order_no||'no order number')+', ordered '+day(o.ordered_on)).join('\n');
-  return{subject:'VAT invoice request, order '+(nos.slice(0,3).join(', ')||day(list[0].ordered_on))+(nos.length>3?' and '+(nos.length-3)+' more':''),body:String(words||'').replace(/\{shop\}/g,list[0].shop).replace(/\{orders\}/g,orders)}}
+  const again=list.every(o=>/^(chase|jack)$/.test(o.state)&&o.ask?.sent_at),was=again?[...new Set(list.map(o=>o.ask.sent_at))].sort()[0]:'',nudge=b=>{if(!again)return b;const say='We asked for this on '+day(was.slice(0,10))+' and it has not come yet.',i=b.indexOf('\n\n');return i>0&&i<60?b.slice(0,i)+'\n\n'+say+b.slice(i):say+'\n\n'+b};
+  return{subject:(again?'Reminder: ':'')+'VAT invoice request, order '+(nos.slice(0,3).join(', ')||day(list[0].ordered_on))+(nos.length>3?' and '+(nos.length-3)+' more':''),body:nudge(String(words||'')).replace(/\{shop\}/g,()=>list[0].shop).replace(/\{orders\}/g,()=>orders)}}
+/* minutes spent asking since a day. One box left open all afternoon counts as 20 minutes at most */
+const askTime=(asks,from)=>{const L=asks.filter(a=>a.state==='sent'&&a.opened_at&&String(a.sent_at)>=from);return{n:L.length,mins:Math.round(L.reduce((n,a)=>n+Math.max(0,Math.min(20,(Date.parse(a.sent_at)-Date.parse(a.opened_at))/6e4)),0))}};
 /* ---- order emails ---- */
 /* rows of one order -> a short story. The same thing again with nothing new in between is one line with a count */
 const TONE={Refund:'g',Delivered:'g',Cancelled:'y','Payment problem':'r','Delivery problem':'r','Not sure':'y'};
