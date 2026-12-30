@@ -1,6 +1,6 @@
 # BDL Purchases
 
-Version 3.3, built 27 December 2026.
+Version 3.5, built 30 December 2026.
 
 One place for every order: it comes in from the shop's email, a person approves it, and it goes on the purchase sheet.
 
@@ -15,7 +15,9 @@ One place for every order: it comes in from the shop's email, a person approves 
 | To list | What still has to go on Amazon, one at a time |
 | China orders | All five costs of an order, then the full cost each |
 | Money back | Refunds and cancellations |
-| Invoices | Which lines still need an invoice, and which Amazon account to run next |
+| Sub & Save | When to add, check and expect each account's Sub & Save. Jack only |
+| Risk | Orders where Amazon declined the card, and the day it cancels them. Jack only |
+| Invoices | Which lines still need an invoice, the words to copy and send, and which Amazon account to run next |
 | Expenses | Orders that are not stock, and the receipts for every business payment |
 | Gated brands | Units bought against the number Amazon wants |
 | Activity | Who changed what |
@@ -46,6 +48,8 @@ Always upload the whole folder. The page checks every file, and will not open wi
 | `js/china.js` | China orders and Gated brands |
 | `js/tolist.js` | The To list page |
 | `js/receipts.js` | Expense receipts |
+| `js/buying.js` | Sub & Save and Risk |
+| `js/buyinglook.js` | The colours of those two pages |
 | `js/clicks.js` | What happens when you press something |
 
 ## Keep it safe
