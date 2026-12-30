@@ -145,3 +145,7 @@ dialog.ap.wide{max-height:97vh}
 @media(max-width:1130px){.chg{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.gbr{grid-template-columns:minmax(0,1fr) auto}.gbr .trk,.gbr>.btn{grid-column:1/-1}.gbr>span:nth-of-type(3){text-align:right}.chx{max-width:none}.gao .row{flex-wrap:wrap}.chf .in,.chf select,.gan .in{height:40px}.chf .btn,.chf .ck{height:40px}.chf label:not(.ck){max-width:none}}
 @media(max-width:560px){.cht{font-size:12px}.cht th:not(:first-child){white-space:normal;font-size:11px;vertical-align:bottom}.cht td,.cht th{padding-right:7px}.chs{grid-template-columns:minmax(0,1fr)}.chs>i{display:none}.chs h3 span{display:block;margin:1px 0 0}.gah{flex-wrap:wrap}}
+/* ask for an invoice: one box and its Copy button to a row */
+.cpr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:10px}.cpr .egn{margin-top:0}#eok{margin:6px 0 0!important}#eok:empty{display:none}.cpb{min-width:118px;height:32px}.cpr textarea{min-height:0}.cpr[hidden],[data-v][hidden],#sv[hidden]{display:none!important}.sntw{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.shp td .pill{margin-top:4px}
+@media(max-width:600px){.cpr{grid-template-columns:1fr}.cpb{width:100%;height:40px}}
+#ap .fgrid+.how2,#ap .how2+.how2{margin-top:10px!important}
