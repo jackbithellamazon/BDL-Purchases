@@ -1,6 +1,6 @@
 # BDL Purchases
 
-Version 3.5, built 30 December 2026.
+Version 3.7, built 31 December 2026.
 
 One place for every order: it comes in from the shop's email, a person approves it, and it goes on the purchase sheet.
 
@@ -45,6 +45,7 @@ Always upload the whole folder. The page checks every file, and will not open wi
 | `js/pages.js` | The main pages |
 | `js/popups.js` | Pop-ups and settings |
 | `js/invoices.js` | Invoices |
+| `js/sorting.js` | To sort, on the Invoices page |
 | `js/china.js` | China orders and Gated brands |
 | `js/tolist.js` | The To list page |
 | `js/receipts.js` | Expense receipts |
