@@ -1,7 +1,7 @@
 /* BDL Purchases - expense receipts. A second tab on the Expenses page, and only Jack ever sees it */
 let BILLS=[],RECS=[],exv='spent',rcS='missing',rcM='',rcQ='',rcOpen=false;
 /* worked out once each time something new is loaded, not on every key press */
-let rcWas=null;const rcRows=()=>{if(!rcWas||rcWas.b!==BILLS||rcWas.r!==RECS||rcWas.c!==CD)rcWas={b:BILLS,r:RECS,c:CD,rows:RC.list(BILLS||[],RECS||[],expenses(CD).filter(o=>o.day>='2026-12-01'))};return rcWas.rows},rcUrl=r=>r?.link||r?.mail||'';
+let rcWas=null;const rcRows=()=>{if(!rcWas||rcWas.b!==BILLS||rcWas.r!==RECS||rcWas.c!==CD||rcWas.p!==PD.length+'|'+PD.map(p=>p.paid).join())rcWas={b:BILLS,r:RECS,c:CD,p:PD.length+'|'+PD.map(p=>p.paid).join(),rows:RC.list(BILLS||[],RECS||[],expenses(CD,PD).filter(o=>o.day>='2026-12-01'))};return rcWas.rows},rcUrl=r=>r?.link||r?.mail||'';
 const rcMoney=(a,c)=>a==null?'No £':c==='GBP'||!c?gbp(a):({USD:'$',EUR:'€'}[c]||c+' ')+(+a).toFixed(2),rcA=(u,t,c='btn')=>/^https:\/\//i.test(u||'')?`<a class="${c}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`:'';
 const rcTabs=()=>`<div class="bar">${seg('exv',[['spent','Spent'],['receipts','Receipts']],exv)}</div>`;
 function expensePage(){return exv==='receipts'?receipts():rcTabs()+spent()}
