@@ -1,7 +1,7 @@
 /* BDL Purchases - the look: colours, sizes, the frame of the page. Flat, dense, one blue on true navy. Blue means press it, green good, amber needs you, red wrong */
 :root{color-scheme:dark;
 --bg:#060c16;--side:#081120;--p:#0e1929;--p2:#14233a;--q:#172740;--q2:#203556;--in:#07101d;
---l:#1c2d47;--l2:#30476b;--t:#edf3fb;--m:#aebed6;--m2:#8a9cba;
+--l:#1c2d47;--l2:#30476b;--t:#edf3fb;--m:#cbd8ea;--m2:#a9bad3;
 --ac:#2468eb;--acd:#2f70ec;--ach:#5f9fff;--lk:#7db6ff;
 --g:#46d193;--y:#ffc04d;--r:#ff7485;--a:var(--t)}
 /* eight colours for shops and providers. None of them is the green, amber or red that means something */
