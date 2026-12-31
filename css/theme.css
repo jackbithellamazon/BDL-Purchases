@@ -34,7 +34,7 @@ section{display:none;scroll-margin-top:2000px}section.on{display:block}
 
 /* one slim bar at the top: where you are, search, up to date, add */
 .top{display:flex;align-items:center;gap:14px;height:52px}
-.top h1{font-size:17px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.top h1{flex:none;font-size:17px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
 #ps{color:var(--m2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .tr{margin-left:auto;display:flex;gap:14px;align-items:center;flex:none}
 .tq{display:flex;align-items:center;gap:7px;width:290px;height:32px;padding:0 10px;background:var(--in);border:1px solid var(--l2);border-radius:6px;color:var(--m2)}.tq span{display:flex}.tq svg{width:15px;height:15px}.tq:focus-within{border-color:var(--ach)}.tq input{flex:1;border:0;background:none;outline:0;padding:0;height:30px;color:var(--t)}
